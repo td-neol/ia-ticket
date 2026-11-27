@@ -19,7 +19,7 @@ $team_avatar = ($team_avatar_setting && !empty($team_avatar_setting->val)) ? $te
 $team_pass_setting = SettingData::getByPreffix("team_password");
 $team_password = ($team_pass_setting && !empty($team_pass_setting->val)) ? $team_pass_setting->val : "";
 
-$team_members = UserData::getAll();
+$team_members = UserData::getBySQL("SELECT * FROM user WHERE kind != 3 ORDER BY id ASC");
 
 $saved = isset($_GET["saved"]) ? $_GET["saved"] : "";
 $reset = isset($_GET["reset"]) ? $_GET["reset"] : "";

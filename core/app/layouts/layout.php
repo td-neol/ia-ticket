@@ -172,16 +172,25 @@
   if (UserData::isTeamAccount() && $current_user) {
     $header_team_name = $current_user->name;
   }
-  $team_allowed_views = ['index', 'devcockpit', 'ticketreports', 'ticketsAll', 'roireport', 'externalreport', 'help', 'teamsettings'];
+  if ($current_view === "roireport") {
+    header("Location: ./?view=ticketreports");
+    exit;
+  }
+  $team_allowed_views = ['index', 'devcockpit', 'ticketreports', 'ticketsAll', 'externalreport', 'help', 'teamsettings', 'portalsettings'];
   if (UserData::isTeamAccount() && !in_array($current_view, $team_allowed_views, true)) {
     header("Location: ./?view=devcockpit");
     exit;
   }
+  $is_team_session = UserData::isTeamAccount();
+  $active_team_member = $is_team_session ? UserData::getActiveTeamMember() : null;
   $header_team_avatar_set = SettingData::getByPreffix("team_avatar");
   $header_team_avatar = ($header_team_avatar_set && !empty($header_team_avatar_set->val)) ? $header_team_avatar_set->val : "";
-  if (UserData::isTeamAccount() && $current_user) {
+  if ($is_team_session && $current_user) {
     $header_team_avatar = $current_user->image;
   }
+  $header_team_initials = $is_team_session
+    ? (strtoupper(substr(trim($header_team_name), 0, 2)) ?: 'EQ')
+    : 'TD';
   $user_has_avatar = ($current_user && !empty($current_user->image) && file_exists($current_user->image));
   $user_avatar_bgs = [
     1 => '#4f46e5',
@@ -192,6 +201,48 @@
   ];
   $user_bg = ($current_user && isset($user_avatar_bgs[$current_user->id])) ? $user_avatar_bgs[$current_user->id] : '#475569';
   $user_initials = $current_user ? strtoupper(substr($current_user->name, 0, 1) . substr($current_user->lastname, 0, 1)) : 'U';
+
+  if ($is_team_session) {
+    if ($active_team_member) {
+      $profile_display_name = $active_team_member->name;
+      $profile_display_role = $active_team_member->getRoleTitle();
+      $profile_avatar_path = $active_team_member->image;
+      $profile_has_avatar = !empty($profile_avatar_path) && file_exists($profile_avatar_path);
+      $member_name_parts = preg_split('/\s+/', trim($active_team_member->name));
+      $profile_initials = strtoupper(substr($member_name_parts[0] ?? 'I', 0, 1) . substr($member_name_parts[1] ?? '', 0, 1));
+      $member_palette = ['#4f46e5', '#0284c7', '#059669', '#d97706', '#7c3aed'];
+      $profile_bg = $member_palette[intval($active_team_member->id) % count($member_palette)];
+    } else {
+      $profile_display_name = $current_user ? trim($current_user->name) : "Equipo";
+      $profile_display_role = "Vista general del equipo";
+      $profile_avatar_path = $current_user ? $current_user->image : "";
+      $profile_has_avatar = !empty($profile_avatar_path) && file_exists($profile_avatar_path);
+      $profile_initials = $header_team_initials;
+      $profile_bg = '#0f172a';
+    }
+  } else {
+    $profile_display_name = $current_user ? trim($current_user->name . " " . $current_user->lastname) : "Usuario";
+    $profile_display_role = $current_user ? explode('&', $current_user->getRoleTitle())[0] : "";
+    $profile_avatar_path = $current_user ? $current_user->image : "";
+    $profile_has_avatar = $user_has_avatar;
+    $profile_initials = $user_initials;
+    $profile_bg = $user_bg;
+  }
+  $can_switch_user = $current_user && ($is_team_session || intval($current_user->kind) === 1 || isset($_SESSION["switcher_admin_id"]));
+
+  // URL base del portal de solicitudes y enlaces compartibles
+  $portal_protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443) ? "https://" : "http://";
+  $portal_host = $_SERVER['HTTP_HOST'] ?? '127.0.0.1:8088';
+  $portal_base_path = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
+  $portal_origin = $portal_protocol . $portal_host . ($portal_base_path ? $portal_base_path : "") . "/";
+
+  $my_team_id = UserData::getCurrentTeamId();
+  if ($is_team_session && $my_team_id > 0) {
+    $my_share_url = $portal_origin . "?view=externalreport&team_id=" . $my_team_id;
+  } else {
+    $my_share_url = $portal_origin . "?view=externalreport";
+  }
+  $all_registered_teams = UserData::getAllTeams();
 ?>
   <div class="c-sidebar c-sidebar-dark c-sidebar-fixed" id="sidebar">
     <div class="c-sidebar-brand d-md-down-none font-weight-bold" style="font-size: 0.95rem; letter-spacing: -0.01em;">
@@ -239,6 +290,13 @@
           <svg class="c-sidebar-nav-icon">
             <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-settings"></use>
           </svg> Configuración de equipo
+        </a>
+      </li>
+      <li class="c-sidebar-nav-item">
+        <a class="c-sidebar-nav-link <?php echo ($current_view=='portalsettings')?'c-active':''; ?>" href="./?view=portalsettings">
+          <svg class="c-sidebar-nav-icon" style="color: #6366f1;">
+            <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-paint"></use>
+          </svg> Personalizar Portal
         </a>
       </li>
       <?php endif; ?>
@@ -334,6 +392,13 @@
           </svg> Settings
         </a>
       </li>
+      <li class="c-sidebar-nav-item">
+        <a class="c-sidebar-nav-link <?php echo ($current_view=='portalsettings')?'c-active':''; ?>" href="./?view=portalsettings">
+          <svg class="c-sidebar-nav-icon" style="color: #6366f1;">
+            <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-paint"></use>
+          </svg> Personalizar Portales
+        </a>
+      </li>
       <?php endif; ?>
 
       <li class="c-sidebar-nav-title">Exportación de Datos</li>
@@ -375,7 +440,7 @@
               if (!empty($header_team_avatar) && file_exists($header_team_avatar)) {
                 echo '<img src="'.htmlspecialchars($header_team_avatar).'" style="width:100%;height:100%;object-fit:cover;">';
               } else {
-                echo 'TD';
+                echo htmlspecialchars($header_team_initials);
               }
             ?>
           </div>
@@ -398,7 +463,7 @@
                   if (!empty($header_team_avatar) && file_exists($header_team_avatar)) {
                     echo '<img src="'.htmlspecialchars($header_team_avatar).'" style="width:100%;height:100%;object-fit:cover;">';
                   } else {
-                    echo 'TD';
+                    echo htmlspecialchars($header_team_initials);
                   }
                 ?>
               </div>
@@ -573,6 +638,12 @@
             </svg>
             <span>Settings</span>
           </a>
+          <a class="dropdown-item py-2 px-3 rounded font-weight-bold d-flex align-items-center <?php echo ($current_view == 'portalsettings') ? 'active-vercel-link' : ''; ?>" href="./?view=portalsettings" style="font-size: 0.88rem; color: #0f172a; border-radius: 8px;">
+            <svg class="c-icon mfe-2 text-primary" style="width: 16px; height: 16px;">
+              <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-paint"></use>
+            </svg>
+            <span>Personalizar Portales</span>
+          </a>
           <?php else: ?>
           <div class="dropdown-divider my-2" style="border-top: 1px solid #e2e8f0;"></div>
           <a class="dropdown-item py-2 px-3 rounded font-weight-bold d-flex align-items-center <?php echo ($current_view == 'teamsettings') ? 'active-vercel-link' : ''; ?>" href="./?view=teamsettings" style="font-size: 0.88rem; color: #0f172a; border-radius: 8px;">
@@ -580,6 +651,12 @@
               <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-settings"></use>
             </svg>
             <span>Configuración de equipo</span>
+          </a>
+          <a class="dropdown-item py-2 px-3 rounded font-weight-bold d-flex align-items-center <?php echo ($current_view == 'portalsettings') ? 'active-vercel-link' : ''; ?>" href="./?view=portalsettings" style="font-size: 0.88rem; color: #0f172a; border-radius: 8px;">
+            <svg class="c-icon mfe-2 text-primary" style="width: 16px; height: 16px;">
+              <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-paint"></use>
+            </svg>
+            <span>Personalizar Portal</span>
           </a>
           <?php endif; ?>
 
@@ -623,22 +700,37 @@
             Configuración de equipo
           </a>
         </li>
+        <li class="c-header-nav-item">
+          <a class="c-header-nav-link px-3 py-2 rounded <?php echo ($current_view == 'portalsettings') ? 'font-weight-bold' : ''; ?>" href="./?view=portalsettings" style="font-size: 0.96rem; font-weight: <?php echo ($current_view == 'portalsettings') ? '700' : '500'; ?>; letter-spacing: -0.01em; <?php echo ($current_view == 'portalsettings') ? 'color: #2563eb !important; background-color: rgba(37, 99, 235, 0.09);' : 'color: #64748b;'; ?> transition: all 0.15s ease;">
+            Personalizar Portal
+          </a>
+        </li>
         <?php endif; ?>
       </ul>
 
-      <!-- Perfil Usuario en el extremo derecho con mayor margen y tamaño -->
+      <!-- Perfil Usuario y Acciones en el extremo derecho -->
       <ul class="c-header-nav mfs-auto mr-4 d-flex align-items-center">
+        <!-- Botón Compartir Link de Registro / Solicitudes -->
+        <li class="c-header-nav-item mr-3">
+          <button type="button" class="btn d-flex align-items-center font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalSharePortal" style="border-radius: 9px; font-size: 0.84rem; padding: 7px 14px; background: #f0fdf4; border: 1.5px solid #86efac; color: #15803d; transition: all 0.15s ease;" title="Compartir link de registro de solicitudes">
+            <svg class="c-icon mr-2" style="width: 15px; height: 15px; color: #16a34a;">
+              <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-share-alt"></use>
+            </svg>
+            <span class="d-none d-sm-inline">Compartir link de registro</span>
+          </button>
+        </li>
+
         <li class="c-header-nav-item dropdown">
           <a class="c-header-nav-link d-flex align-items-center py-2 px-3 rounded" data-toggle="dropdown" href="#" role="button" aria-haspopup="true" aria-expanded="false" style="font-size: 1rem; color: #334155;">
             <span class="mr-3 d-none d-md-inline font-weight-bold" style="color: #1e293b;">
-              <?php echo $current_user ? htmlspecialchars($current_user->name." ".$current_user->lastname) : "Usuario"; ?>
+              <?php echo htmlspecialchars($profile_display_name); ?>
             </span>
             <div class="c-avatar d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-radius: 50%; overflow: hidden; border: 1.5px solid #cbd5e1;">
-              <?php if ($user_has_avatar): ?>
-                <img class="c-avatar-img" src="<?php echo htmlspecialchars($current_user->image); ?>" alt="<?php echo htmlspecialchars($current_user->name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+              <?php if ($profile_has_avatar): ?>
+                <img class="c-avatar-img" src="<?php echo htmlspecialchars($profile_avatar_path); ?>" alt="<?php echo htmlspecialchars($profile_display_name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
               <?php else: ?>
-                <div class="font-weight-bold text-white d-flex align-items-center justify-content-center" style="width: 100%; height: 100%; background-color: <?php echo $user_bg; ?>; font-size: 0.95rem;">
-                  <?php echo $user_initials; ?>
+                <div class="font-weight-bold text-white d-flex align-items-center justify-content-center" style="width: 100%; height: 100%; background-color: <?php echo $profile_bg; ?>; font-size: 0.95rem;">
+                  <?php echo htmlspecialchars($profile_initials); ?>
                 </div>
               <?php endif; ?>
             </div>
@@ -646,23 +738,23 @@
           <div class="dropdown-menu dropdown-menu-right shadow-sm p-2" style="border-radius: 10px; min-width: 250px; border: 1.5px solid #cbd5e1;">
             <div class="px-3 py-2 mb-2 border-bottom d-flex align-items-center" style="background-color: #f8fafc; border-radius: 6px;">
               <div class="mr-2 flex-shrink-0" style="width: 36px; height: 36px; border-radius: 50%; overflow: hidden; border: 1px solid #cbd5e1;">
-                <?php if ($user_has_avatar): ?>
-                  <img src="<?php echo htmlspecialchars($current_user->image); ?>" alt="<?php echo htmlspecialchars($current_user->name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                <?php if ($profile_has_avatar): ?>
+                  <img src="<?php echo htmlspecialchars($profile_avatar_path); ?>" alt="<?php echo htmlspecialchars($profile_display_name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
                 <?php else: ?>
-                  <div class="font-weight-bold text-white d-flex align-items-center justify-content-center" style="width: 100%; height: 100%; background-color: <?php echo $user_bg; ?>; font-size: 0.82rem;">
-                    <?php echo $user_initials; ?>
+                  <div class="font-weight-bold text-white d-flex align-items-center justify-content-center" style="width: 100%; height: 100%; background-color: <?php echo $profile_bg; ?>; font-size: 0.82rem;">
+                    <?php echo htmlspecialchars($profile_initials); ?>
                   </div>
                 <?php endif; ?>
               </div>
               <div class="text-truncate">
                 <span class="d-block text-muted text-uppercase font-weight-bold" style="font-size: 0.65rem; letter-spacing: 0.04em;">Sesión Activa:</span>
-                <strong style="color: #0f172a; font-size: 0.88rem;"><?php echo $current_user ? htmlspecialchars($current_user->name." ".$current_user->lastname) : "Usuario"; ?></strong>
-                <div class="text-muted text-truncate" style="font-size: 0.74rem;"><?php echo $current_user ? htmlspecialchars(explode('&', $current_user->getRoleTitle())[0]) : ""; ?></div>
+                <strong style="color: #0f172a; font-size: 0.88rem;"><?php echo htmlspecialchars($profile_display_name); ?></strong>
+                <div class="text-muted text-truncate" style="font-size: 0.74rem;"><?php echo htmlspecialchars($profile_display_role); ?></div>
               </div>
             </div>
 
             <!-- Opción 1: Cambio de Usuario -->
-            <?php if ($current_user && (intval($current_user->kind) === 1 || isset($_SESSION["switcher_admin_id"]))): ?>
+            <?php if ($can_switch_user): ?>
             <a class="dropdown-item py-2 px-3 rounded font-weight-bold d-flex align-items-center" href="#" data-toggle="modal" data-target="#modalSwitchUser" style="color: #1e293b; font-size: 0.92rem;">
               <svg class="c-icon mfe-2 text-primary" style="width: 18px; height: 18px;">
                 <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-sync"></use>
@@ -695,7 +787,7 @@
     </div>
   </div>
 
-  <?php if ($current_user && (intval($current_user->kind) === 1 || isset($_SESSION["switcher_admin_id"]))): ?>
+  <?php if ($can_switch_user): ?>
   <!-- Modal Cambio Rápido de Usuario Sin Contraseña -->
   <div class="modal fade" id="modalSwitchUser" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 520px;">
@@ -706,7 +798,7 @@
               Cambio Rápido de Usuario
             </h5>
             <small style="color: #94a3b8; font-size: 0.78rem;">
-              Selecciona el integrante de la célula para operar sin necesidad de contraseña
+              Selecciona el integrante del equipo para operar sin necesidad de contraseña
             </small>
           </div>
           <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar" style="opacity: 0.85;">
@@ -714,7 +806,110 @@
           </button>
         </div>
         <div class="modal-body p-3 bg-light">
-          <?php 
+          <?php
+            $return_target = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : './';
+            $avatar_palette = ['#4f46e5', '#0284c7', '#059669', '#d97706', '#7c3aed'];
+          ?>
+          <?php if ($is_team_session): ?>
+            <?php
+              $team_switch_members = TeamMemberData::getForTeam(UserData::getCurrentTeamId());
+              $active_member_id = UserData::getActiveTeamMemberId();
+            ?>
+            <div class="list-group">
+              <!-- Vista General del Equipo -->
+              <a href="./?action=access&opt=switchuser&member_id=0&return_to=<?php echo urlencode($return_target); ?>"
+                 class="list-group-item list-group-item-action mb-2 rounded border d-flex align-items-center justify-content-between p-3 <?php echo ($active_member_id === 0) ? 'shadow-sm' : ''; ?>"
+                 style="<?php echo ($active_member_id === 0) ? 'background-color: #eef2ff; border: 1.5px solid #6366f1 !important;' : 'background-color: #ffffff; border: 1.5px solid #cbd5e1;'; ?> transition: all 0.15s ease;">
+                <div class="d-flex align-items-center">
+                  <?php if (!empty($current_user->image) && file_exists($current_user->image)): ?>
+                    <img src="<?php echo htmlspecialchars($current_user->image); ?>" alt="<?php echo htmlspecialchars($current_user->name); ?>" class="mr-3 flex-shrink-0" style="width: 44px; height: 44px; border-radius: 10px; object-fit: cover; border: 1.5px solid #cbd5e1; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">
+                  <?php else: ?>
+                    <div class="mr-3 font-weight-bold text-white d-flex align-items-center justify-content-center flex-shrink-0"
+                         style="width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(135deg, #0f172a 0%, #334155 100%); font-size: 0.95rem; box-shadow: 0 2px 6px rgba(0,0,0,0.12);">
+                      <?php echo htmlspecialchars($header_team_initials); ?>
+                    </div>
+                  <?php endif; ?>
+                  <div>
+                    <div class="font-weight-bold" style="color: #0f172a; font-size: 0.95rem;">
+                      <?php echo htmlspecialchars($current_user->name); ?>
+                    </div>
+                    <div class="small font-weight-bold" style="color: #475569; font-size: 0.76rem;">
+                      Vista general del equipo
+                    </div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                      Mostrar todas las solicitudes del equipo
+                    </div>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <?php if ($active_member_id === 0): ?>
+                    <span class="badge text-white font-weight-bold px-3 py-2" style="background-color: #4338ca; border-radius: 6px; font-size: 0.75rem;">
+                      Sesión Actual
+                    </span>
+                  <?php else: ?>
+                    <span class="btn btn-sm btn-outline-primary font-weight-bold px-3 py-1" style="border-radius: 6px; font-size: 0.78rem;">
+                      Cambiar &rarr;
+                    </span>
+                  <?php endif; ?>
+                </div>
+              </a>
+
+              <?php if (empty($team_switch_members)): ?>
+                <div class="text-center p-4 bg-white rounded border" style="border: 1.5px dashed #cbd5e1 !important;">
+                  <div class="font-weight-bold text-dark mb-1" style="font-size: 0.9rem;">Aún no hay integrantes registrados</div>
+                  <p class="text-muted small mb-3">Agrega a los miembros de tu equipo para cambiar de perfil y asignar solicitudes.</p>
+                  <a href="./?view=teamsettings" class="btn btn-dark btn-sm font-weight-bold px-3 py-1" style="border-radius: 6px; background-color: #0f172a; border-color: #0f172a;">
+                    Ir a Configuración de equipo
+                  </a>
+                </div>
+              <?php else: ?>
+                <?php foreach ($team_switch_members as $tm):
+                  $is_current = ($active_member_id === intval($tm->id));
+                  $bg = $avatar_palette[intval($tm->id) % count($avatar_palette)];
+                  $tm_parts = preg_split('/\s+/', trim($tm->name));
+                  $initials = strtoupper(substr($tm_parts[0] ?? 'I', 0, 1) . substr($tm_parts[1] ?? '', 0, 1));
+                ?>
+                  <a href="./?action=access&opt=switchuser&member_id=<?php echo intval($tm->id); ?>&return_to=<?php echo urlencode($return_target); ?>"
+                     class="list-group-item list-group-item-action mb-2 rounded border d-flex align-items-center justify-content-between p-3 <?php echo $is_current ? 'shadow-sm' : ''; ?>"
+                     style="<?php echo $is_current ? 'background-color: #eef2ff; border: 1.5px solid #6366f1 !important;' : 'background-color: #ffffff; border: 1.5px solid #cbd5e1;'; ?> transition: all 0.15s ease;">
+                    <div class="d-flex align-items-center">
+                      <?php if (!empty($tm->image) && file_exists($tm->image)): ?>
+                        <img src="<?php echo htmlspecialchars($tm->image); ?>" alt="<?php echo htmlspecialchars($tm->name); ?>" class="mr-3 flex-shrink-0" style="width: 44px; height: 44px; border-radius: 10px; object-fit: cover; border: 1.5px solid #cbd5e1; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">
+                      <?php else: ?>
+                        <div class="mr-3 font-weight-bold text-white d-flex align-items-center justify-content-center flex-shrink-0"
+                             style="width: 44px; height: 44px; border-radius: 10px; background-color: <?php echo $bg; ?>; font-size: 0.95rem; box-shadow: 0 2px 6px rgba(0,0,0,0.12);">
+                          <?php echo htmlspecialchars($initials ?: 'I'); ?>
+                        </div>
+                      <?php endif; ?>
+                      <div>
+                        <div class="font-weight-bold" style="color: #0f172a; font-size: 0.95rem;">
+                          <?php echo htmlspecialchars($tm->name); ?>
+                        </div>
+                        <div class="small font-weight-bold" style="color: #475569; font-size: 0.76rem;">
+                          <?php echo htmlspecialchars($tm->getRoleTitle()); ?>
+                        </div>
+                        <div class="text-muted" style="font-size: 0.72rem;">
+                          Integrante de <span class="font-weight-bold"><?php echo htmlspecialchars($current_user->name); ?></span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="text-right">
+                      <?php if ($is_current): ?>
+                        <span class="badge text-white font-weight-bold px-3 py-2" style="background-color: #4338ca; border-radius: 6px; font-size: 0.75rem;">
+                          Sesión Actual
+                        </span>
+                      <?php else: ?>
+                        <span class="btn btn-sm btn-outline-primary font-weight-bold px-3 py-1" style="border-radius: 6px; font-size: 0.78rem;">
+                          Cambiar &rarr;
+                        </span>
+                      <?php endif; ?>
+                    </div>
+                  </a>
+                <?php endforeach; ?>
+              <?php endif; ?>
+            </div>
+          <?php else: ?>
+          <?php
             if (intval($current_user->kind) === 1) {
               $all_switch_users = array_filter(UserData::getAll(), function($switch_user) {
                 return intval($switch_user->kind) !== 3;
@@ -724,7 +919,6 @@
               $all_switch_users = $switchback_admin ? array($switchback_admin) : array();
             }
             $cur_uid = isset($_SESSION["user_id"]) ? intval($_SESSION["user_id"]) : 0;
-            $return_target = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : './';
             $avatar_bg = [
               1 => '#4f46e5',
               2 => '#0284c7',
@@ -777,8 +971,16 @@
               </a>
             <?php endforeach; ?>
           </div>
+          <?php endif; ?>
         </div>
-        <div class="modal-footer py-2 px-3 bg-white border-top">
+        <div class="modal-footer py-2 px-3 bg-white border-top d-flex justify-content-between align-items-center">
+          <?php if ($is_team_session): ?>
+            <a href="./?view=teamsettings" class="btn btn-link btn-sm font-weight-bold p-0" style="font-size: 0.8rem;">
+              + Gestionar integrantes
+            </a>
+          <?php else: ?>
+            <span></span>
+          <?php endif; ?>
           <button type="button" class="btn btn-secondary btn-sm font-weight-bold" data-dismiss="modal">
             Cancelar
           </button>
@@ -787,6 +989,169 @@
     </div>
   </div>
 <?php endif; ?>
+
+  <!-- Modal Compartir Link del Portal de Solicitudes -->
+  <div class="modal fade" id="modalSharePortal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 580px;">
+      <div class="modal-content shadow-lg border-0" style="border-radius: 14px; overflow: hidden;">
+        <div class="modal-header py-3 px-4" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff;">
+          <div class="d-flex align-items-center">
+            <div class="mr-3 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; border-radius: 8px; background: rgba(34, 197, 94, 0.2); border: 1px solid rgba(134, 239, 172, 0.4);">
+              <svg class="c-icon" style="width: 20px; height: 20px; color: #4ade80;">
+                <use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-share-alt"></use>
+              </svg>
+            </div>
+            <div>
+              <h5 class="modal-title font-weight-bold mb-0" style="font-size: 1.05rem;">
+                Compartir Link de Registro
+              </h5>
+              <small style="color: #94a3b8; font-size: 0.78rem;">
+                Portal público para que usuarios externos registren requerimientos y solicitudes
+              </small>
+            </div>
+          </div>
+          <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar" style="opacity: 0.85;">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        <div class="modal-body p-4 bg-light">
+          <?php if ($is_team_session): ?>
+            <!-- Vista para cuenta de equipo -->
+            <div class="card p-3 mb-3 bg-white border shadow-sm" style="border-radius: 10px;">
+              <div class="d-flex align-items-center mb-3">
+                <div class="mr-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px; border-radius: 8px; background: linear-gradient(135deg, #0f172a 0%, #334155 100%); color: #ffffff; font-weight: 800; font-size: 0.85rem; overflow: hidden;">
+                  <?php 
+                    if (!empty($header_team_avatar) && file_exists($header_team_avatar)) {
+                      echo '<img src="'.htmlspecialchars($header_team_avatar).'" style="width:100%;height:100%;object-fit:cover;">';
+                    } else {
+                      echo htmlspecialchars($header_team_initials);
+                    }
+                  ?>
+                </div>
+                <div>
+                  <div class="font-weight-bold text-dark" style="font-size: 0.95rem;">
+                    <?php echo htmlspecialchars($header_team_name); ?>
+                  </div>
+                  <span class="badge badge-light border text-success font-weight-bold" style="font-size: 0.7rem;">Link exclusivo de tu equipo</span>
+                </div>
+              </div>
+
+              <label class="small text-muted font-weight-bold text-uppercase mb-1">Enlace de Registro y Portal:</label>
+              <div class="input-group mb-2">
+                <input type="text" id="shareTeamLinkInput" class="form-control font-weight-bold text-primary" value="<?php echo htmlspecialchars($my_share_url); ?>" readonly style="background-color: #f8fafc; font-size: 0.88rem;">
+                <div class="input-group-append">
+                  <button type="button" class="btn btn-success font-weight-bold px-3 d-flex align-items-center" onclick="copyShareLink('shareTeamLinkInput', this)">
+                    <svg class="c-icon mr-1" style="width: 14px; height: 14px;"><use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-copy"></use></svg>
+                    <span>Copiar</span>
+                  </button>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap" style="gap: 8px;">
+                <small class="text-muted">Cualquier solicitud ingresada por este link llegará directo a su mesa de trabajo.</small>
+                <a href="<?php echo htmlspecialchars($my_share_url); ?>" target="_blank" class="btn btn-sm btn-outline-primary font-weight-bold px-3 py-1 flex-shrink-0" style="border-radius: 6px; font-size: 0.78rem;">
+                  Probar Link &rarr;
+                </a>
+              </div>
+            </div>
+
+          <?php else: ?>
+            <!-- Vista para cuenta Administradora / Transformación Digital -->
+            <div class="card p-3 mb-3 bg-white border shadow-sm" style="border-radius: 10px;">
+              <div class="d-flex align-items-center mb-2">
+                <div class="mr-2 font-weight-bold text-dark" style="font-size: 0.9rem;">
+                  Portal General (Transformación Digital):
+                </div>
+                <span class="badge badge-primary px-2 py-0" style="font-size: 0.7rem;">Default</span>
+              </div>
+              <div class="input-group mb-2">
+                <input type="text" id="shareAdminGeneralLink" class="form-control font-weight-bold text-primary" value="<?php echo htmlspecialchars($my_share_url); ?>" readonly style="background-color: #f8fafc; font-size: 0.88rem;">
+                <div class="input-group-append">
+                  <button type="button" class="btn btn-success font-weight-bold px-3 d-flex align-items-center" onclick="copyShareLink('shareAdminGeneralLink', this)">
+                    <svg class="c-icon mr-1" style="width: 14px; height: 14px;"><use xlink:href="vendors/@coreui/icons/svg/free.svg#cil-copy"></use></svg>
+                    <span>Copiar</span>
+                  </button>
+                </div>
+              </div>
+              <div class="text-right">
+                <a href="<?php echo htmlspecialchars($my_share_url); ?>" target="_blank" class="btn btn-sm btn-outline-primary font-weight-bold px-3 py-1" style="border-radius: 6px; font-size: 0.78rem;">
+                  Abrir portal general &rarr;
+                </a>
+              </div>
+            </div>
+
+            <!-- Listado de enlaces específicos para cada equipo formado -->
+            <div class="card p-3 bg-white border shadow-sm" style="border-radius: 10px;">
+              <div class="font-weight-bold text-dark mb-2" style="font-size: 0.9rem;">
+                Links específicos por Equipo Formado:
+              </div>
+              <p class="text-muted small mb-3">Cada grupo cuenta con su propio link personalizado. Las solicitudes registradas a través de su enlace quedarán asociadas exclusivamente a ese equipo:</p>
+
+              <?php if (empty($all_registered_teams)): ?>
+                <div class="text-center py-3 text-muted small border rounded">No hay otros equipos registrados aún.</div>
+              <?php else: ?>
+                <div class="list-group" style="max-height: 280px; overflow-y: auto;">
+                  <?php foreach ($all_registered_teams as $idx => $tTeam):
+                    $team_share_url = $portal_origin . "?view=externalreport&team_id=" . $tTeam->id;
+                    $team_inp_id = "shareTeamLink_" . $tTeam->id;
+                    $t_initials = strtoupper(substr(trim($tTeam->name), 0, 2)) ?: "EQ";
+                  ?>
+                    <div class="list-group-item p-2 mb-2 rounded border bg-light">
+                      <div class="d-flex align-items-center justify-content-between mb-2">
+                        <div class="d-flex align-items-center text-truncate mr-2">
+                          <div class="mr-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 26px; height: 26px; border-radius: 5px; background: linear-gradient(135deg, #0f172a 0%, #334155 100%); color: #ffffff; font-weight: 800; font-size: 0.7rem; overflow: hidden;">
+                            <?php if (!empty($tTeam->image) && file_exists($tTeam->image)): ?>
+                              <img src="<?php echo htmlspecialchars($tTeam->image); ?>" style="width:100%;height:100%;object-fit:cover;">
+                            <?php else: ?>
+                              <?php echo htmlspecialchars($t_initials); ?>
+                            <?php endif; ?>
+                          </div>
+                          <strong class="text-dark font-weight-bold text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tTeam->name); ?></strong>
+                        </div>
+                        <a href="<?php echo htmlspecialchars($team_share_url); ?>" target="_blank" class="btn btn-sm btn-link p-0 font-weight-bold text-primary" style="font-size: 0.75rem;">
+                          Ver portal &rarr;
+                        </a>
+                      </div>
+                      <div class="input-group input-group-sm">
+                        <input type="text" id="<?php echo $team_inp_id; ?>" class="form-control font-weight-bold text-muted bg-white" value="<?php echo htmlspecialchars($team_share_url); ?>" readonly style="font-size: 0.78rem;">
+                        <div class="input-group-append">
+                          <button type="button" class="btn btn-outline-success font-weight-bold px-2" onclick="copyShareLink('<?php echo $team_inp_id; ?>', this)">
+                            Copiar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
+            </div>
+          <?php endif; ?>
+        </div>
+        <div class="modal-footer py-2 px-3 bg-white border-top d-flex justify-content-end">
+          <button type="button" class="btn btn-secondary btn-sm font-weight-bold" data-dismiss="modal">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  function copyShareLink(inputId, btn) {
+    var copyText = document.getElementById(inputId);
+    if (!copyText) return;
+    copyText.select();
+    copyText.setSelectionRange(0, 99999);
+    navigator.clipboard.writeText(copyText.value).then(function() {
+      var originalHtml = $(btn).html();
+      $(btn).removeClass('btn-success btn-outline-success').addClass('btn-dark').html('<span>¡Copiado!</span>');
+      setTimeout(function() {
+        $(btn).removeClass('btn-dark').addClass(originalHtml.indexOf('outline') !== -1 ? 'btn-outline-success' : 'btn-success').html(originalHtml);
+      }, 1800);
+    }).catch(function() {
+      alert('Enlace copiado: ' + copyText.value);
+    });
+  }
+  </script>
 <?php endif; ?>
     <!-- CoreUI and necessary plugins-->
     <script src="vendors/@coreui/coreui-pro/js/coreui.bundle.min.js"></script>

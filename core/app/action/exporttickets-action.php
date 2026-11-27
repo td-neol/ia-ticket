@@ -41,10 +41,10 @@ if ($format === "pdf") {
             $this->SetFillColor(30, 41, 59);
             $this->SetTextColor(255, 255, 255);
             $this->SetFont('Arial', 'B', 14);
-            $this->Cell(0, 10, utf8_decode('PSICOFARMA TECH - REPORTE EJECUTIVO DE TICKETS'), 0, 1, 'C', true);
+            $this->Cell(0, 10, utf8_decode('PSICOFARMA TECH - REPORTE DE SOLICITUDES Y DESEMPEÑO'), 0, 1, 'C', true);
             $this->SetFont('Arial', '', 9);
             $this->SetTextColor(80, 80, 80);
-            $this->Cell(0, 6, utf8_decode('Generado el: ' . date('Y-m-d H:i:s') . ' | Área de Transformación Digital'), 0, 1, 'C');
+            $this->Cell(0, 6, utf8_decode('Generado el: ' . date('Y-m-d H:i:s') . ' | Gestión de Solicitudes y Equipo'), 0, 1, 'C');
             $this->Ln(2);
         }
         function Footer() {
@@ -64,25 +64,25 @@ if ($format === "pdf") {
     $pdf->SetFillColor(241, 245, 249);
     $pdf->SetTextColor(0, 0, 0);
     $kpiText = sprintf(
-        "Total: %d   |   Pendientes: %d   |   En Desarrollo: %d   |   Terminados: %d (%s%%)   |   Prioridad Alta: %d   |   SLA Promedio: %s hrs",
-        $kpis["total"], $kpis["pendientes"], $kpis["en_desarrollo"], $kpis["terminados"], $kpis["tasa_resolucion"], $kpis["prioridad_alta"], $kpis["avg_hours"]
+        "Total: %d   |   Pendientes: %d   |   En Desarrollo: %d   |   En Revisión: %d   |   Finalizadas: %d (%s%%)   |   SLA Promedio: %s hrs",
+        $kpis["total"], $kpis["pendientes"], $kpis["en_desarrollo"], $kpis["en_revision"], $kpis["terminados"], $kpis["tasa_resolucion"], $kpis["avg_hours"]
     );
     $pdf->Cell(0, 8, utf8_decode($kpiText), 1, 1, 'C', true);
     $pdf->Ln(3);
 
-    // Encabezados de tabla
+    // Encabezados de tabla (277mm total)
     $pdf->SetFillColor(50, 31, 219);
     $pdf->SetTextColor(255, 255, 255);
     $pdf->SetFont('Arial', 'B', 8);
-    $pdf->Cell(20, 7, 'Folio', 1, 0, 'C', true);
-    $pdf->Cell(18, 7, 'Estado', 1, 0, 'C', true);
-    $pdf->Cell(14, 7, 'Prioridad', 1, 0, 'C', true);
-    $pdf->Cell(62, 7, utf8_decode('Título / Asunto'), 1, 0, 'L', true);
-    $pdf->Cell(36, 7, utf8_decode('Proyecto / Área'), 1, 0, 'L', true);
-    $pdf->Cell(38, 7, utf8_decode('Categoría'), 1, 0, 'L', true);
-    $pdf->Cell(20, 7, 'Horas H.', 1, 0, 'R', true);
-    $pdf->Cell(26, 7, 'Ahorro Fin.', 1, 0, 'R', true);
-    $pdf->Cell(24, 7, 'Asignado a', 1, 0, 'L', true);
+    $pdf->Cell(22, 7, 'Folio', 1, 0, 'C', true);
+    $pdf->Cell(24, 7, 'Estado', 1, 0, 'C', true);
+    $pdf->Cell(15, 7, 'Prioridad', 1, 0, 'C', true);
+    $pdf->Cell(64, 7, utf8_decode('Título / Asunto'), 1, 0, 'L', true);
+    $pdf->Cell(34, 7, utf8_decode('Área'), 1, 0, 'L', true);
+    $pdf->Cell(34, 7, utf8_decode('Categoría'), 1, 0, 'L', true);
+    $pdf->Cell(30, 7, 'Solicitante', 1, 0, 'L', true);
+    $pdf->Cell(24, 7, 'Integrante', 1, 0, 'L', true);
+    $pdf->Cell(11, 7, 'Hrs', 1, 0, 'C', true);
     $pdf->Cell(19, 7, 'Fecha', 1, 1, 'C', true);
 
     $pdf->SetTextColor(0, 0, 0);
@@ -90,20 +90,20 @@ if ($format === "pdf") {
     $fill = false;
     foreach ($tickets as $t) {
         $pdf->SetFillColor($fill ? 248 : 255, $fill ? 249 : 255, $fill ? 250 : 255);
-        $pdf->Cell(20, 6, utf8_decode($t->code ?: '#'.$t->id), 1, 0, 'C', true);
-        $pdf->Cell(18, 6, utf8_decode($t->status_name), 1, 0, 'C', true);
-        $pdf->Cell(14, 6, utf8_decode($t->priority_name), 1, 0, 'C', true);
-        $pdf->Cell(62, 6, utf8_decode(mb_strimwidth($t->title, 0, 38, '...')), 1, 0, 'L', true);
-        $pdf->Cell(36, 6, utf8_decode(mb_strimwidth($t->project_name, 0, 22, '...')), 1, 0, 'L', true);
-        $pdf->Cell(38, 6, utf8_decode(mb_strimwidth(explode(':', $t->category_name)[0], 0, 24, '...')), 1, 0, 'L', true);
-        $pdf->Cell(20, 6, floatval($t->fte_hours) > 0 ? floatval($t->fte_hours).'h/sem' : '-', 1, 0, 'R', true);
-        $pdf->Cell(26, 6, floatval($t->total_annual_savings) > 0 ? '$'.number_format($t->total_annual_savings, 2) : '$0.00', 1, 0, 'R', true);
-        $pdf->Cell(24, 6, utf8_decode(mb_strimwidth($t->asigned_name, 0, 16, '...')), 1, 0, 'L', true);
+        $pdf->Cell(22, 6, utf8_decode($t->code ?: '#'.$t->id), 1, 0, 'C', true);
+        $pdf->Cell(24, 6, utf8_decode(mb_strimwidth($t->status_name, 0, 15, '...')), 1, 0, 'C', true);
+        $pdf->Cell(15, 6, utf8_decode($t->priority_name), 1, 0, 'C', true);
+        $pdf->Cell(64, 6, utf8_decode(mb_strimwidth($t->title, 0, 40, '...')), 1, 0, 'L', true);
+        $pdf->Cell(34, 6, utf8_decode(mb_strimwidth($t->project_name, 0, 21, '...')), 1, 0, 'L', true);
+        $pdf->Cell(34, 6, utf8_decode(mb_strimwidth(explode(':', $t->category_name)[0], 0, 21, '...')), 1, 0, 'L', true);
+        $pdf->Cell(30, 6, utf8_decode(mb_strimwidth($t->notificador ?: $t->creator_name, 0, 18, '...')), 1, 0, 'L', true);
+        $pdf->Cell(24, 6, utf8_decode(mb_strimwidth($t->asigned_name, 0, 15, '...')), 1, 0, 'L', true);
+        $pdf->Cell(11, 6, intval($t->elapsed_hours) . 'h', 1, 0, 'C', true);
         $pdf->Cell(19, 6, substr($t->created_at, 0, 10), 1, 1, 'C', true);
         $fill = !$fill;
     }
 
-    $pdf->Output('reporte-tickets-' . date('Ymd-His') . '.pdf', 'I');
+    $pdf->Output('reporte-solicitudes-' . date('Ymd-His') . '.pdf', 'I');
     exit;
 }
 
@@ -123,41 +123,38 @@ if ($usePhpSpreadsheet) {
     $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $spreadsheet->getProperties()
         ->setCreator("Psicofarma Tech")
-        ->setLastModifiedBy("Transformación Digital")
-        ->setTitle("Reporte de Tickets")
-        ->setSubject("Reporte Analítico de Tickets");
+        ->setLastModifiedBy("Gestión de Equipo")
+        ->setTitle("Reporte de Solicitudes y Desempeño")
+        ->setSubject("Reporte Operativo de Solicitudes");
 
     $sheet = $spreadsheet->setActiveSheetIndex(0);
-    $sheet->setTitle("Reporte de Tickets");
+    $sheet->setTitle("Reporte de Solicitudes");
 
-    $sheet->setCellValue('A1', 'PSICOFARMA TECH - REPORTE ANALÍTICO DE TICKETS');
-    $sheet->mergeCells('A1:Q1');
+    $sheet->setCellValue('A1', 'PSICOFARMA TECH - REPORTE DE SOLICITUDES Y DESEMPEÑO DEL EQUIPO');
+    $sheet->mergeCells('A1:M1');
     $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 
     $sheet->setCellValue('A2', sprintf(
-        'Generado: %s | Total: %d | Pendientes: %d | En Desarrollo: %d | Resueltos: %d (%s%%) | Prioridad Alta: %d',
-        date('Y-m-d H:i:s'), $kpis['total'], $kpis['pendientes'], $kpis['en_desarrollo'], $kpis['terminados'], $kpis['tasa_resolucion'], $kpis['prioridad_alta']
+        'Generado: %s | Total: %d | Pendientes: %d | En Desarrollo: %d | En Revisión: %d | Finalizadas: %d (%s%%) | SLA Promedio: %s hrs',
+        date('Y-m-d H:i:s'), $kpis['total'], $kpis['pendientes'], $kpis['en_desarrollo'], $kpis['en_revision'], $kpis['terminados'], $kpis['tasa_resolucion'], $kpis['avg_hours']
     ));
-    $sheet->mergeCells('A2:Q2');
+    $sheet->mergeCells('A2:M2');
 
     $headers = array(
         'A4' => 'ID', 'B4' => 'Folio', 'C4' => 'Estado', 'D4' => 'Prioridad',
         'E4' => 'Tipo', 'F4' => 'Título / Asunto', 'G4' => 'Descripción',
-        'H4' => 'Proyecto / Área', 'I4' => 'Categoría', 'J4' => 'Solicitante',
-        'K4' => 'Agente Asignado', 'L4' => 'Horas Hombre (Semanal)',
-        'M4' => 'Horas Hombre (Anual)', 'N4' => 'Ahorro Licencias ($)',
-        'O4' => 'Mitigación Errores ($)', 'P4' => 'Ahorro Financiero Total ($)',
-        'Q4' => 'Fecha Creación'
+        'H4' => 'Área', 'I4' => 'Categoría', 'J4' => 'Solicitante',
+        'K4' => 'Integrante Asignado', 'L4' => 'Tiempo Transcurrido (Hrs)',
+        'M4' => 'Fecha Creación'
     );
 
     foreach ($headers as $cell => $text) {
         $sheet->setCellValue($cell, $text);
     }
-    $sheet->getStyle('A4:Q4')->getFont()->setBold(true);
+    $sheet->getStyle('A4:M4')->getFont()->setBold(true);
 
     $row = 5;
     foreach ($tickets as $t) {
-        $fte_hrs_annual = floatval($t->fte_hours) * (intval($t->fte_people) > 0 ? intval($t->fte_people) : 1) * 52;
         $sheet->setCellValue('A' . $row, $t->id)
               ->setCellValue('B' . $row, $t->code)
               ->setCellValue('C' . $row, $t->status_name)
@@ -169,21 +166,17 @@ if ($usePhpSpreadsheet) {
               ->setCellValue('I' . $row, $t->category_name)
               ->setCellValue('J' . $row, $t->notificador ?: $t->creator_name)
               ->setCellValue('K' . $row, $t->asigned_name)
-              ->setCellValue('L' . $row, floatval($t->fte_hours))
-              ->setCellValue('M' . $row, $fte_hrs_annual)
-              ->setCellValue('N' . $row, floatval($t->lic_net_savings))
-              ->setCellValue('O' . $row, floatval($t->err_annual_savings))
-              ->setCellValue('P' . $row, floatval($t->total_annual_savings))
-              ->setCellValue('Q' . $row, $t->created_at);
+              ->setCellValue('L' . $row, intval($t->elapsed_hours))
+              ->setCellValue('M' . $row, $t->created_at);
         $row++;
     }
 
-    foreach (range('A', 'Q') as $col) {
+    foreach (range('A', 'M') as $col) {
         $sheet->getColumnDimension($col)->setAutoSize(true);
     }
 
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    header('Content-Disposition: attachment;filename="reporte-tickets-' . date('Ymd-His') . '.xlsx"');
+    header('Content-Disposition: attachment;filename="reporte-solicitudes-' . date('Ymd-His') . '.xlsx"');
     header('Cache-Control: max-age=0');
 
     $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
@@ -193,25 +186,22 @@ if ($usePhpSpreadsheet) {
 
 // Generador nativo OpenXML (.xlsx) con ZipArchive (sin dependencias externas)
 $rows = array();
-$rows[] = array('PSICOFARMA TECH - REPORTE ANALÍTICO DE TICKETS');
-$rows[] = array(sprintf('Generado: %s | Total: %d | Pendientes: %d | En Desarrollo: %d | Resueltos: %d (%s%%) | Prioridad Alta: %d',
-    date('Y-m-d H:i:s'), $kpis['total'], $kpis['pendientes'], $kpis['en_desarrollo'], $kpis['terminados'], $kpis['tasa_resolucion'], $kpis['prioridad_alta']));
+$rows[] = array('PSICOFARMA TECH - REPORTE DE SOLICITUDES Y DESEMPEÑO DEL EQUIPO');
+$rows[] = array(sprintf('Generado: %s | Total: %d | Pendientes: %d | En Desarrollo: %d | En Revisión: %d | Finalizadas: %d (%s%%) | SLA Promedio: %s hrs',
+    date('Y-m-d H:i:s'), $kpis['total'], $kpis['pendientes'], $kpis['en_desarrollo'], $kpis['en_revision'], $kpis['terminados'], $kpis['tasa_resolucion'], $kpis['avg_hours']));
 $rows[] = array();
 $rows[] = array(
-    'ID', 'Folio', 'Estado', 'Prioridad', 'Tipo', 'Título / Asunto', 'Descripción', 
-    'Proyecto / Área', 'Categoría', 'Solicitante', 'Agente Asignado', 
-    'Horas Hombre (Semanal)', 'Horas Hombre (Anual)', 'Ahorro Licencias Neto ($)', 'Mitigación Errores Anual ($)', 'Ahorro Financiero Anual ($)', 
-    'Fecha Creación'
+    'ID', 'Folio', 'Estado', 'Prioridad', 'Tipo', 'Título / Asunto', 'Descripción',
+    'Área', 'Categoría', 'Solicitante', 'Integrante Asignado',
+    'Tiempo Transcurrido (Hrs)', 'Fecha Creación'
 );
 
 foreach ($tickets as $t) {
-    $fte_hrs_annual = floatval($t->fte_hours) * (intval($t->fte_people) > 0 ? intval($t->fte_people) : 1) * 52;
     $rows[] = array(
         $t->id, $t->code, $t->status_name, $t->priority_name, $t->kind_name,
         $t->title, $t->description, $t->project_name, $t->category_name,
         $t->notificador ?: $t->creator_name, $t->asigned_name,
-        floatval($t->fte_hours), $fte_hrs_annual, $t->lic_net_savings, $t->err_annual_savings, $t->total_annual_savings,
-        $t->created_at
+        intval($t->elapsed_hours), $t->created_at
     );
 }
 

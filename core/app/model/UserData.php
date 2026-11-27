@@ -73,6 +73,26 @@ class UserData extends Extra{
 		return self::getCurrentTeamId() > 0;
 	}
 
+	public static function getActiveTeamMemberId(){
+		if(!self::isTeamAccount()){
+			return 0;
+		}
+		return isset($_SESSION["active_member_id"]) ? intval($_SESSION["active_member_id"]) : 0;
+	}
+
+	public static function getActiveTeamMember(){
+		$memberId = self::getActiveTeamMemberId();
+		if($memberId <= 0){
+			return null;
+		}
+		$member = TeamMemberData::getByIdForTeam($memberId, self::getCurrentTeamId());
+		if(!$member){
+			unset($_SESSION["active_member_id"]);
+			return null;
+		}
+		return $member;
+	}
+
 	public static function getBy($k,$v){
 		$sql = "select * from ".self::$tablename." where $k=\"$v\"";
 		$query = Executor::doit($sql);
@@ -101,6 +121,20 @@ class UserData extends Extra{
 	public static function getBySQL($sql){
 		$query = Executor::doit($sql);
 		return Model::many($query[0],new UserData());
+	}
+
+	public static function getAllTeams(){
+		$sql = "select * from ".self::$tablename." where kind=3 and status=1 order by name asc";
+		$query = Executor::doit($sql);
+		return Model::many($query[0], new UserData());
+	}
+
+	public static function getTeamById($id){
+		$id = intval($id);
+		if($id <= 0) return null;
+		$sql = "select * from ".self::$tablename." where id=$id and kind=3 and status=1 limit 1";
+		$query = Executor::doit($sql);
+		return Model::one($query[0], new UserData());
 	}
 
 	public function getRoleTitle(){

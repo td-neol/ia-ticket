@@ -38,6 +38,7 @@ if(isset($_GET["opt"]) && $_GET["opt"]=="login"){
 		if($valid){
 			session_regenerate_id(true);
 			$_SESSION["user_id"] = intval($user["id"]);
+			unset($_SESSION["active_member_id"], $_SESSION["switcher_admin_id"]);
 			if(intval($user["kind"]) === 3){
 				$_SESSION["team_id"] = intval($user["id"]);
 			}else{
@@ -104,6 +105,32 @@ if(isset($_GET["opt"]) && $_GET["opt"]=="logout"){
 
 if(isset($_GET["opt"]) && $_GET["opt"]=="switchuser"){
 	$current_user = isset($_SESSION["user_id"]) ? UserData::getById($_SESSION["user_id"]) : null;
+	$return_to = !empty($_GET["return_to"]) ? $_GET["return_to"] : "./";
+
+	if($current_user && UserData::isTeamAccount()){
+		$target_member_id = isset($_GET["member_id"]) ? intval($_GET["member_id"]) : 0;
+		$team_id = UserData::getCurrentTeamId();
+		if($target_member_id <= 0){
+			unset($_SESSION["active_member_id"]);
+			if (preg_match('/([?&])dev_id=[^&]*/', $return_to)) {
+				$return_to = preg_replace('/([?&])dev_id=[^&]*/', '$1dev_id=all', $return_to);
+			}
+		} else {
+			$member = TeamMemberData::getByIdForTeam($target_member_id, $team_id);
+			if($member){
+				$_SESSION["active_member_id"] = intval($member->id);
+				if (preg_match('/([?&])dev_id=[^&]*/', $return_to)) {
+					$return_to = preg_replace('/([?&])dev_id=[^&]*/', '$1dev_id=' . intval($member->id), $return_to);
+				} else if (strpos($return_to, 'view=devcockpit') !== false || $return_to === './' || $return_to === '/' || $return_to === '') {
+					$sep = (strpos($return_to, '?') !== false) ? '&' : '?';
+					$return_to = $return_to . $sep . 'dev_id=' . intval($member->id);
+				}
+			}
+		}
+		Core::redir($return_to);
+		exit;
+	}
+
 	$target_id = isset($_GET["user_id"]) ? intval($_GET["user_id"]) : 0;
 	$target_user = $target_id > 0 ? UserData::getById($target_id) : null;
 	$admin_id = isset($_SESSION["switcher_admin_id"]) ? intval($_SESSION["switcher_admin_id"]) : 0;
@@ -115,12 +142,11 @@ if(isset($_GET["opt"]) && $_GET["opt"]=="switchuser"){
 			$_SESSION["switcher_admin_id"] = intval($current_user->id);
 		}
 		$_SESSION["user_id"] = intval($target_user->id);
-		unset($_SESSION["team_id"]);
+		unset($_SESSION["team_id"], $_SESSION["active_member_id"]);
 	}else if($current_user && $target_user && $admin_id > 0 && $target_id === $admin_id && intval($target_user->kind) === 1){
 		$_SESSION["user_id"] = $admin_id;
-		unset($_SESSION["team_id"], $_SESSION["switcher_admin_id"]);
+		unset($_SESSION["team_id"], $_SESSION["switcher_admin_id"], $_SESSION["active_member_id"]);
 	}
-	$return_to = !empty($_GET["return_to"]) ? $_GET["return_to"] : "./";
 	// Al cambiar de usuario, actualizar automáticamente la vista a los proyectos del nuevo usuario
 	if (isset($target_id) && $target_id > 0) {
 		if (preg_match('/([?&])dev_id=[^&]*/', $return_to)) {

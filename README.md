@@ -25,4 +25,4 @@ Plantilla de Administracion con Core UI 4, Bootstrap 5, Legobox 4
 - Para una base existente, ejecuta una sola vez `migrations/20261120_team_ticket_isolation.sql` antes de desplegar esta versión; agrega `team_id` y su índice, sin modificar ni borrar registros existentes. No la vuelvas a ejecutar si la columna ya existe.
 - Para una base existente, ejecuta una sola vez `migrations/20261120_team_settings.sql` para crear el directorio aislado de integrantes.
 - Para una base existente, ejecuta una sola vez `migrations/20261120_team_member_assignment.sql` para habilitar las fotos y asignaciones por integrante.
-- Para una instalación nueva, `schema.sql` incluye el campo de equipo y las métricas ROI. **Ese archivo elimina y recrea tablas; úsalo solo sobre una base vacía.**
+- Para una instalación nueva, `schema.sql` incluye el campo de equipo y la estructura completa de solicitudes e integrantes. **Ese archivo elimina y recrea tablas; úsalo solo sobre una base vacía.**

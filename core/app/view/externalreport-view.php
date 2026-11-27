@@ -16,6 +16,57 @@ if (isset($_GET["tab"])) {
     $active_tab = "seguimiento";
 }
 
+// Detección del equipo para el portal de solicitudes (cada grupo tiene su propio enlace)
+$req_team_param = isset($_GET["team_id"]) ? $_GET["team_id"] : (isset($_GET["team"]) ? $_GET["team"] : null);
+$portal_team = null;
+$portal_team_id = 0;
+$portal_team_name = "Transformación Digital";
+$portal_team_avatar = "";
+
+if ($req_team_param !== null && $req_team_param !== "") {
+    if (is_numeric($req_team_param)) {
+        $portal_team = UserData::getTeamById(intval($req_team_param));
+    } else {
+        $escaped = Database::getCon()->real_escape_string(trim($req_team_param));
+        $teamResults = UserData::getBySQL("SELECT * FROM user WHERE (username='$escaped' OR name='$escaped') AND kind=3 AND status=1 LIMIT 1");
+        if (!empty($teamResults)) {
+            $portal_team = $teamResults[0];
+        }
+    }
+}
+
+if ($portal_team) {
+    $portal_team_id = intval($portal_team->id);
+    $portal_team_name = trim($portal_team->name);
+    $portal_team_avatar = $portal_team->image;
+} else {
+    $settingTeamName = SettingData::getByPreffix("team_name");
+    if ($settingTeamName && !empty($settingTeamName->val)) {
+        $portal_team_name = trim($settingTeamName->val);
+    }
+    $settingTeamAvatar = SettingData::getByPreffix("team_avatar");
+    if ($settingTeamAvatar && !empty($settingTeamAvatar->val)) {
+        $portal_team_avatar = $settingTeamAvatar->val;
+    }
+}
+$portal_team_initials = strtoupper(substr(trim($portal_team_name), 0, 2)) ?: "TD";
+$team_query = ($portal_team_id > 0) ? "&team_id=" . $portal_team_id : "";
+
+// Carga de configuración personalizada del portal del equipo
+$portal_cfg = TeamPortalConfigData::getByTeamId($portal_team_id);
+$effective_primary_color = !empty($portal_cfg->primary_color) ? $portal_cfg->primary_color : '#321fdb';
+$effective_hero_gradient = "linear-gradient(135deg, " . (!empty($portal_cfg->hero_bg_start) ? $portal_cfg->hero_bg_start : '#0f172a') . " 0%, " . (!empty($portal_cfg->hero_bg_mid) ? $portal_cfg->hero_bg_mid : '#1e1b4b') . " 60%, " . (!empty($portal_cfg->hero_bg_end) ? $portal_cfg->hero_bg_end : '#172554') . " 100%)";
+$effective_logo = (!empty($portal_cfg->portal_logo) && file_exists($portal_cfg->portal_logo)) ? $portal_cfg->portal_logo : ((!empty($portal_team_avatar) && file_exists($portal_team_avatar)) ? $portal_team_avatar : "");
+$effective_title = !empty($portal_cfg->portal_title) ? $portal_cfg->portal_title : "Desarrollo de Soluciones & Solicitudes";
+$effective_subtitle = !empty($portal_cfg->portal_subtitle) ? $portal_cfg->portal_subtitle : ("Portal institucional de iniciativas, automatización y requerimientos para " . $portal_team_name);
+$effective_cards_title = !empty($portal_cfg->cards_section_title) ? $portal_cfg->cards_section_title : "1. Selecciona el tipo de solución que mejor describe el requerimiento:";
+$effective_categories = $portal_cfg->getParsedCategories();
+$effective_desc_title = !empty($portal_cfg->desc_field_title) ? $portal_cfg->desc_field_title : "Descripción del Proceso Actual y Problema *";
+$effective_desc_ph = !empty($portal_cfg->desc_field_placeholder) ? $portal_cfg->desc_field_placeholder : "Explique brevemente qué pasos manuales se realizan hoy, los cuellos de botella y qué se espera obtener con la solución digital...";
+$custom_field_enabled = intval($portal_cfg->custom_field_enabled ?? 0) === 1;
+$custom_field_label = !empty($portal_cfg->custom_field_label) ? $portal_cfg->custom_field_label : "Área o Planta Solicitante";
+$custom_field_placeholder = !empty($portal_cfg->custom_field_placeholder) ? $portal_cfg->custom_field_placeholder : "Ej. Planta Cruz Azul Tula / Almacén Central";
+
 // Carga de datos prellenados si proviene de una solicitud existente
 $preset_notificador = "";
 $preset_email       = "";
@@ -24,7 +75,7 @@ $preset_person_id   = 0;
 $has_ref_ticket     = false;
 
 if (!empty($ref_code)) {
-    $ref_ticket = TicketData::getByCode($ref_code);
+    $ref_ticket = TicketData::getByCodeAndTeam($ref_code, $portal_team_id);
     if ($ref_ticket) {
         $preset_notificador = $ref_ticket->notificador;
         $preset_email       = $ref_ticket->email;
@@ -59,7 +110,7 @@ $selected_ticket_id = isset($_GET["ticket_id"]) ? intval($_GET["ticket_id"]) : 0
 
 if ($active_tab === "seguimiento" && !empty($search_code)) {
     $has_searched = true;
-    $tracked_tickets = TicketData::getAllByCode($search_code);
+    $tracked_tickets = TicketData::getAllByCodeAndTeam($search_code, $portal_team_id);
     if (!empty($tracked_tickets)) {
         if ($selected_ticket_id > 0) {
             foreach ($tracked_tickets as $tk) {
@@ -91,21 +142,57 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Desarrollo de Soluciones Digitales & IA | Psicofarma Tech</title>
+  <title>Desarrollo de Soluciones & Solicitudes | <?php echo htmlspecialchars($portal_team_name); ?></title>
   <link href="css/style.css" rel="stylesheet">
   <link href="vendors/@coreui/icons/css/coreui-icons.min.css" rel="stylesheet">
   <script src="vendors/jquery/js/jquery.min.js"></script>
   <script src="vendors/@coreui/coreui/js/coreui.bundle.min.js"></script>
   <style>
     body { background-color: #ebedef; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    :root {
+      --team-primary: <?php echo $effective_primary_color; ?>;
+    }
     .hero-header {
-      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #172554 100%);
+      background: <?php echo $effective_hero_gradient; ?> !important;
       color: #fff;
       padding: 20px 24px;
       margin-bottom: 20px;
       border-radius: 10px;
-      border-bottom: 3px solid #4f46e5;
+      border-bottom: 3px solid <?php echo $effective_primary_color; ?> !important;
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    }
+    .btn-primary, .btn-primary:hover, .btn-primary:focus {
+      background-color: <?php echo $effective_primary_color; ?> !important;
+      border-color: <?php echo $effective_primary_color; ?> !important;
+    }
+    .btn-outline-primary {
+      color: <?php echo $effective_primary_color; ?> !important;
+      border-color: <?php echo $effective_primary_color; ?> !important;
+    }
+    .btn-outline-primary:hover {
+      background-color: <?php echo $effective_primary_color; ?> !important;
+      color: #fff !important;
+    }
+    .category-radio-card:hover {
+      border-color: <?php echo $effective_primary_color; ?> !important;
+    }
+    .category-radio-card.active {
+      border-color: <?php echo $effective_primary_color; ?> !important;
+      background: <?php echo $effective_primary_color; ?>14 !important;
+    }
+    .text-primary, .custom-control-label.text-primary {
+      color: <?php echo $effective_primary_color; ?> !important;
+    }
+    .badge-primary {
+      background-color: <?php echo $effective_primary_color; ?> !important;
+    }
+    .stepper-step.active .stepper-icon {
+      background: <?php echo $effective_primary_color; ?> !important;
+      border-color: <?php echo $effective_primary_color; ?> !important;
+      box-shadow: 0 0 0 4px <?php echo $effective_primary_color; ?>33 !important;
+    }
+    .stepper-step.active .stepper-name {
+      color: <?php echo $effective_primary_color; ?> !important;
     }
     .hero-badge-brand {
       display: inline-block;
@@ -396,20 +483,23 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
     <header class="hero-header mb-3">
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-center">
         <div class="text-center text-md-left mb-2 mb-md-0">
-          <div class="hero-badge-brand">
-            Transformacion Digital &bull; Psicofarma Tech
+          <div class="hero-badge-brand d-inline-flex align-items-center">
+            <?php if (!empty($effective_logo) && file_exists($effective_logo)): ?>
+              <img src="<?php echo htmlspecialchars($effective_logo); ?>" style="width:16px;height:16px;border-radius:3px;object-fit:cover;" class="mr-2">
+            <?php endif; ?>
+            <span><?php echo htmlspecialchars($portal_team_name); ?> &bull; Portal de Solicitudes</span>
           </div>
-          <h1 class="mb-1">Desarrollo de Soluciones Digitales & IA</h1>
+          <h1 class="mb-1"><?php echo htmlspecialchars($effective_title); ?></h1>
           <p class="hero-subtitle mb-0">
-            Portal institucional de iniciativas, automatizacion y seguimiento
+            <?php echo htmlspecialchars($effective_subtitle); ?>
           </p>
         </div>
         <div class="ml-md-4 mt-2 mt-md-0 text-center flex-shrink-0">
           <div class="btn-group p-1 bg-white rounded-pill shadow-sm" style="border: 1px solid rgba(255,255,255,0.25);">
-            <a href="./?view=externalreport&tab=solicitud<?php echo !empty($search_code) ? '&ref_code='.urlencode($search_code) : (!empty($ref_code) ? '&ref_code='.urlencode($ref_code) : ''); ?>" class="btn rounded-pill font-weight-bold px-3 py-2 <?php echo ($active_tab === 'solicitud') ? 'btn-primary shadow-sm text-white' : 'btn-light text-muted'; ?>" style="font-size: 0.88rem; text-decoration: none;">
+            <a href="./?view=externalreport&tab=solicitud<?php echo $team_query; ?><?php echo !empty($search_code) ? '&ref_code='.urlencode($search_code) : (!empty($ref_code) ? '&ref_code='.urlencode($ref_code) : ''); ?>" class="btn rounded-pill font-weight-bold px-3 py-2 <?php echo ($active_tab === 'solicitud') ? 'btn-primary shadow-sm text-white' : 'btn-light text-muted'; ?>" style="font-size: 0.88rem; text-decoration: none;">
               Registrar Solicitud
             </a>
-            <a href="./?view=externalreport&tab=seguimiento<?php echo !empty($search_code) ? '&code='.urlencode($search_code) : (!empty($ref_code) ? '&code='.urlencode($ref_code) : ''); ?>" class="btn rounded-pill font-weight-bold px-3 py-2 <?php echo ($active_tab === 'seguimiento') ? 'btn-primary shadow-sm text-white' : 'btn-light text-muted'; ?>" style="font-size: 0.88rem; text-decoration: none;">
+            <a href="./?view=externalreport&tab=seguimiento<?php echo $team_query; ?><?php echo !empty($search_code) ? '&code='.urlencode($search_code) : (!empty($ref_code) ? '&code='.urlencode($ref_code) : ''); ?>" class="btn rounded-pill font-weight-bold px-3 py-2 <?php echo ($active_tab === 'seguimiento') ? 'btn-primary shadow-sm text-white' : 'btn-light text-muted'; ?>" style="font-size: 0.88rem; text-decoration: none;">
               Consultar Seguimiento
             </a>
           </div>
@@ -439,10 +529,10 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
               </p>
               <hr>
               <div class="d-flex justify-content-between align-items-center flex-wrap">
-                <a href="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($last_code); ?>" class="btn btn-primary font-weight-bold px-4 py-2 shadow-sm">
+                <a href="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($last_code); ?><?php echo $team_query; ?>" class="btn btn-primary font-weight-bold px-4 py-2 shadow-sm">
                   Consultar Seguimiento de esta Solicitud
                 </a>
-                <a href="./?view=externalreport&tab=solicitud" class="btn btn-light border font-weight-bold text-muted px-3 py-2 mt-2 mt-sm-0">
+                <a href="./?view=externalreport&tab=solicitud<?php echo $team_query; ?>" class="btn btn-light border font-weight-bold text-muted px-3 py-2 mt-2 mt-sm-0">
                   Registrar Otra Solicitud
                 </a>
               </div>
@@ -458,7 +548,8 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
           <?php endif; ?>
 
           <form method="post" action="./?action=saveticket&opt=add" id="externalTicketForm">
-            <input type="hidden" name="return_to" value="./?view=externalreport&submitted=1">
+            <input type="hidden" name="return_to" value="./?view=externalreport&submitted=1<?php echo $team_query; ?>">
+            <input type="hidden" name="team_id" value="<?php echo $portal_team_id; ?>">
             <input type="hidden" name="kind_id" value="4"> <!-- Tipo Requerimiento -->
             <input type="hidden" name="status_id" value="1"> <!-- Pendiente -->
             <input type="hidden" name="priority_id" value="2"> <!-- Media default -->
@@ -466,27 +557,27 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
             <!-- Fila Superior: Categorización Tecnológica en Grid Horizontal -->
             <div class="card shadow-sm mb-3 bg-white">
               <div class="card-header bg-white py-2 px-3">
-                <h6 class="mb-0 font-weight-bold text-dark">1. Selecciona el tipo de solución que mejor describe el requerimiento:</h6>
+                <h6 class="mb-0 font-weight-bold text-dark"><?php echo htmlspecialchars($effective_cards_title); ?></h6>
               </div>
               <div class="card-body p-2 p-md-3">
                 <div class="category-5-grid">
-                  <?php foreach($tech_categories as $index => $cat): 
+                  <?php foreach($effective_categories as $index => $cat): 
                     $isChecked = ($index === 0) ? 'checked' : '';
                     $activeClass = ($index === 0) ? 'active' : '';
-                    $nameParts = explode(":", $cat->name, 2);
-                    $titlePart = trim($nameParts[0]);
-                    $descPart = isset($nameParts[1]) ? trim($nameParts[1]) : '';
+                    $catId = intval($cat['category_id'] ?? 6);
+                    $catTitle = trim($cat['title'] ?? 'Requerimiento');
+                    $catDesc = trim($cat['desc'] ?? '');
                   ?>
-                    <label class="category-radio-card <?php echo $activeClass; ?>" for="cat_<?php echo $cat->id; ?>">
+                    <label class="category-radio-card <?php echo $activeClass; ?>" for="cat_<?php echo $cat['id']; ?>">
                       <div class="custom-control custom-radio mb-1">
-                        <input type="radio" id="cat_<?php echo $cat->id; ?>" name="category_id" value="<?php echo $cat->id; ?>" class="custom-control-input category-radio" <?php echo $isChecked; ?> required>
+                        <input type="radio" id="cat_<?php echo $cat['id']; ?>" name="category_id" value="<?php echo $catId; ?>" class="custom-control-input category-radio" <?php echo $isChecked; ?> required>
                         <span class="custom-control-label font-weight-bold text-primary" style="font-size: 0.82rem; line-height: 1.25;">
-                          <?php echo htmlspecialchars($titlePart); ?>
+                          <?php echo htmlspecialchars($catTitle); ?>
                         </span>
                       </div>
-                      <?php if($descPart): ?>
+                      <?php if($catDesc): ?>
                         <div class="small text-muted ml-4 pl-1" style="font-size: 0.72rem; line-height: 1.25;">
-                          <?php echo htmlspecialchars($descPart); ?>
+                          <?php echo htmlspecialchars($catDesc); ?>
                         </div>
                       <?php endif; ?>
                     </label>
@@ -581,9 +672,21 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
                       </div>
 
                       <div class="form-group mb-3">
-                        <label class="font-weight-bold small text-muted text-uppercase" style="font-size: 0.74rem;">Descripción del Proceso Actual y Problema *</label>
-                        <textarea name="description" rows="5" class="form-control form-control-sm" placeholder="Explique brevemente qué pasos manuales se realizan hoy, los cuellos de botella y qué se espera obtener con la solución digital..." required></textarea>
+                        <label class="font-weight-bold small text-muted text-uppercase" style="font-size: 0.74rem;">
+                          <?php echo htmlspecialchars($effective_desc_title); ?>
+                        </label>
+                        <textarea name="description" rows="5" class="form-control form-control-sm" placeholder="<?php echo htmlspecialchars($effective_desc_ph); ?>" required></textarea>
                       </div>
+
+                      <?php if ($custom_field_enabled): ?>
+                        <div class="form-group mb-3">
+                          <label class="font-weight-bold small text-muted text-uppercase" style="font-size: 0.74rem;">
+                            <?php echo htmlspecialchars($custom_field_label); ?>
+                          </label>
+                          <input type="hidden" name="custom_field_label" value="<?php echo htmlspecialchars($custom_field_label); ?>">
+                          <input type="text" name="custom_field_val" class="form-control form-control-sm" placeholder="<?php echo htmlspecialchars($custom_field_placeholder); ?>">
+                        </div>
+                      <?php endif; ?>
                     </div>
 
                     <div class="pt-3 border-top mt-auto d-flex flex-column flex-sm-row justify-content-between align-items-center">
@@ -613,6 +716,9 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
                 <form method="get" action="./" class="form-row align-items-end">
                   <input type="hidden" name="view" value="externalreport">
                   <input type="hidden" name="tab" value="seguimiento">
+                  <?php if ($portal_team_id > 0): ?>
+                    <input type="hidden" name="team_id" value="<?php echo $portal_team_id; ?>">
+                  <?php endif; ?>
                   <div class="col-md-8 col-sm-7 mb-3 mb-sm-0">
                     <label class="small text-muted font-weight-bold text-uppercase mb-1">Firma Digital</label>
                     <div class="input-group">
@@ -706,7 +812,7 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
                     </div>
                   </div>
                   <div class="mt-2 mt-sm-0">
-                    <a href="./?view=externalreport&tab=solicitud&ref_code=<?php echo urlencode($tracked_ticket->code); ?>" class="btn btn-sm btn-outline-primary font-weight-bold rounded-pill px-3 py-1 shadow-sm" title="Registrar otro requerimiento usando mis datos">
+                    <a href="./?view=externalreport&tab=solicitud&ref_code=<?php echo urlencode($tracked_ticket->code); ?><?php echo $team_query; ?>" class="btn btn-sm btn-outline-primary font-weight-bold rounded-pill px-3 py-1 shadow-sm" title="Registrar otro requerimiento usando mis datos">
                       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" class="mr-1" viewBox="0 0 16 16">
                         <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
                       </svg>
@@ -819,6 +925,7 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
 
               // Renderizador de Componente de Chat Moderno con CSS Scroll y Bubbles estándar
               function renderModernChatWidget($pt, $contextSuffix = 'desktop') {
+                  global $team_query, $portal_team_id;
                   $uniqueStreamId   = 'chatStream_' . $contextSuffix . '_' . $pt->ticket->id;
                   $uniqueAnchorId   = 'chatAnchor_' . $contextSuffix . '_' . $pt->ticket->id;
                   $uniqueCardId     = 'chatCard_' . $contextSuffix . '_' . $pt->ticket->id;
@@ -973,9 +1080,10 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
                       <form method="post" action="./?action=saveticket&opt=addmessage" class="chat-composer-form">
                         <input type="hidden" name="code" value="<?php echo htmlspecialchars($pt->ticket->code); ?>">
                         <input type="hidden" name="ticket_id" value="<?php echo $pt->ticket->id; ?>">
+                        <input type="hidden" name="team_id" value="<?php echo $portal_team_id; ?>">
                         <input type="hidden" name="author_name" value="<?php echo htmlspecialchars($pt->ticket->notificador); ?>">
                         <input type="hidden" name="author_type" value="solicitante">
-                        <input type="hidden" name="return_to" value="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($pt->ticket->code); ?>&ticket_id=<?php echo $pt->ticket->id; ?>#<?php echo $uniqueCardId; ?>">
+                        <input type="hidden" name="return_to" value="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($pt->ticket->code); ?>&ticket_id=<?php echo $pt->ticket->id; ?><?php echo $team_query; ?>#<?php echo $uniqueCardId; ?>">
 
                         <input type="hidden" name="kind" value="mensaje">
 
@@ -1132,8 +1240,9 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
                                   <form method="post" action="./?action=saveticket&opt=userfinish" onsubmit="return confirm('¿Confirmas que has revisado la solución y funciona a tu entera satisfacción para finalizar el proyecto?');">
                                     <input type="hidden" name="id" value="<?php echo $pt->ticket->id; ?>">
                                     <input type="hidden" name="code" value="<?php echo htmlspecialchars($pt->ticket->code); ?>">
+                                    <input type="hidden" name="team_id" value="<?php echo $portal_team_id; ?>">
                                     <input type="hidden" name="author_name" value="<?php echo htmlspecialchars($pt->ticket->notificador); ?>">
-                                    <input type="hidden" name="return_to" value="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($pt->ticket->code); ?>&ticket_id=<?php echo $pt->ticket->id; ?>&approved=1">
+                                    <input type="hidden" name="return_to" value="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($pt->ticket->code); ?>&ticket_id=<?php echo $pt->ticket->id; ?><?php echo $team_query; ?>&approved=1">
                                     <button type="submit" class="btn btn-success font-weight-bold py-2 px-3 shadow-sm" style="border-radius: 20px; font-size: 0.85rem; background-color: #10b981; border-color: #10b981;">
                                       Aprobar y Finalizar Proyecto
                                     </button>
@@ -1273,8 +1382,9 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
                             <form method="post" action="./?action=saveticket&opt=userfinish" onsubmit="return confirm('¿Confirmas que has revisado la solución y funciona a tu entera satisfacción para finalizar el proyecto?');">
                               <input type="hidden" name="id" value="<?php echo $pt->ticket->id; ?>">
                               <input type="hidden" name="code" value="<?php echo htmlspecialchars($pt->ticket->code); ?>">
+                              <input type="hidden" name="team_id" value="<?php echo $portal_team_id; ?>">
                               <input type="hidden" name="author_name" value="<?php echo htmlspecialchars($pt->ticket->notificador); ?>">
-                              <input type="hidden" name="return_to" value="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($pt->ticket->code); ?>&ticket_id=<?php echo $pt->ticket->id; ?>&approved=1">
+                              <input type="hidden" name="return_to" value="./?view=externalreport&tab=seguimiento&code=<?php echo urlencode($pt->ticket->code); ?>&ticket_id=<?php echo $pt->ticket->id; ?><?php echo $team_query; ?>&approved=1">
                               <button type="submit" class="btn btn-success font-weight-bold py-2 px-3 btn-block shadow-sm" style="border-radius: 20px; font-size: 0.85rem; background-color: #10b981; border-color: #10b981;">
                                 Aprobar y Finalizar Proyecto
                               </button>
@@ -1477,7 +1587,7 @@ if ($active_tab === "seguimiento" && !empty($search_code)) {
         clearTimeout(checkSigTimer);
         if (clean.length >= 3) {
           checkSigTimer = setTimeout(function() {
-            $.getJSON('./?action=saveticket&opt=checkcode&code=' + encodeURIComponent(clean), function(data) {
+            $.getJSON('./?action=saveticket&opt=checkcode&code=' + encodeURIComponent(clean) + '<?php echo ($portal_team_id > 0 ? "&team_id=".$portal_team_id : ""); ?>', function(data) {
               if (data && data.exists) {
                 $('#signatureFeedbackAlert').slideDown(150);
                 $('#signatureFeedbackText').text('Firma existente reconocida: Esta solicitud se vinculará automáticamente a ' + data.notificador + ' (' + data.email + ') y se sumará a su seguimiento.');

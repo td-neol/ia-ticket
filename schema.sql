@@ -227,6 +227,26 @@ CREATE TABLE IF NOT EXISTS legproject_doc (
 	INDEX (ticket_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS legteam_portal_config (
+	id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	team_id INT NOT NULL UNIQUE,
+	primary_color VARCHAR(16) DEFAULT '#0284c7',
+	gradient_start VARCHAR(16) DEFAULT '#0369a1',
+	gradient_end VARCHAR(16) DEFAULT '#0f172a',
+	logo_url VARCHAR(255) DEFAULT NULL,
+	portal_title VARCHAR(150) DEFAULT NULL,
+	portal_subtitle VARCHAR(255) DEFAULT NULL,
+	cards_section_title VARCHAR(150) DEFAULT NULL,
+	categories_config TEXT DEFAULT NULL,
+	desc_label VARCHAR(150) DEFAULT NULL,
+	desc_placeholder TEXT DEFAULT NULL,
+	custom_field_enabled TINYINT(1) DEFAULT 0,
+	custom_field_label VARCHAR(150) DEFAULT NULL,
+	custom_field_placeholder VARCHAR(255) DEFAULT NULL,
+	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+	INDEX (team_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 INSERT INTO legticket (code, notificador, title, description, category_id, project_id, priority_id, user_id, status_id, kind_id, subkind_id, person_id, asigned_id, created_at, updated_at) VALUES
 ('TK-2026-001', 'Dr. Alejandro Ruiz', 'Error al sincronizar Cheques Digitales en región Norte', 'No se reflejan los canjes de las últimas 24 horas en el tablero.', 3, 4, 1, 1, 3, 2, 2, 4, 2, DATE_SUB(NOW(), INTERVAL 28 DAY), DATE_SUB(NOW(), INTERVAL 26 DAY)),
 ('TK-2026-002', 'María Fernanda Soto', 'Alta de nuevo usuario médico en plataforma vCard', 'Solicito generación de perfil y QR para médico de nuevo ingreso.', 4, 4, 2, 3, 3, 1, 1, 1, 3, DATE_SUB(NOW(), INTERVAL 25 DAY), DATE_SUB(NOW(), INTERVAL 24 DAY)),

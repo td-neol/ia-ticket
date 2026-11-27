@@ -302,7 +302,80 @@ if ($option === "deletemember") {
         throw new RuntimeException("No fue posible confirmar la eliminación del integrante: " . $con->error);
     }
 
+    if (isset($_SESSION["active_member_id"]) && intval($_SESSION["active_member_id"]) === $memberId) {
+        unset($_SESSION["active_member_id"]);
+    }
+
     Core::redir("./?view=teamsettings&saved=member_deleted");
+    exit;
+}
+
+if ($option === "deleteteam") {
+    $confirmPassword = isset($_POST["confirm_password"]) && is_string($_POST["confirm_password"]) ? $_POST["confirm_password"] : "";
+    $storedPassword = (string)$team_account->password;
+    $passwordIsValid = password_verify($confirmPassword, $storedPassword);
+    if (!$passwordIsValid && hash_equals($storedPassword, sha1(md5($confirmPassword)))) {
+        $passwordIsValid = true;
+    }
+    if (!$passwordIsValid) {
+        Core::redir("./?view=teamsettings&err=delete_password");
+        exit;
+    }
+
+    if (!$con->begin_transaction()) {
+        throw new RuntimeException("No fue posible iniciar la eliminación del equipo: " . $con->error);
+    }
+
+    $delMessages = $con->prepare("DELETE m FROM legticket_message m INNER JOIN legticket t ON m.ticket_id = t.id WHERE t.team_id = ?");
+    if ($delMessages) {
+        $delMessages->bind_param("i", $team_id);
+        $delMessages->execute();
+        $delMessages->close();
+    }
+
+    $delDocs = $con->prepare("DELETE d FROM legproject_doc d INNER JOIN legticket t ON d.ticket_id = t.id WHERE t.team_id = ?");
+    if ($delDocs) {
+        $delDocs->bind_param("i", $team_id);
+        $delDocs->execute();
+        $delDocs->close();
+    }
+
+    $delTickets = $con->prepare("DELETE FROM legticket WHERE team_id = ?");
+    if (!$delTickets) {
+        $con->rollback();
+        throw new RuntimeException("No fue posible preparar la eliminación de solicitudes del equipo: " . $con->error);
+    }
+    $delTickets->bind_param("i", $team_id);
+    if (!$delTickets->execute()) {
+        $error = $delTickets->error;
+        $delTickets->close();
+        $con->rollback();
+        throw new RuntimeException("No fue posible eliminar las solicitudes del equipo: " . $error);
+    }
+    $delTickets->close();
+
+    $delTeam = $con->prepare("DELETE FROM user WHERE id = ? AND kind = 3");
+    if (!$delTeam) {
+        $con->rollback();
+        throw new RuntimeException("No fue posible preparar la eliminación de la cuenta del equipo: " . $con->error);
+    }
+    $delTeam->bind_param("i", $team_id);
+    if (!$delTeam->execute()) {
+        $error = $delTeam->error;
+        $delTeam->close();
+        $con->rollback();
+        throw new RuntimeException("No fue posible eliminar la cuenta del equipo: " . $error);
+    }
+    $delTeam->close();
+
+    if (!$con->commit()) {
+        $con->rollback();
+        throw new RuntimeException("No fue posible confirmar la eliminación del equipo: " . $con->error);
+    }
+
+    unset($_SESSION);
+    session_destroy();
+    Core::redir("./");
     exit;
 }
 

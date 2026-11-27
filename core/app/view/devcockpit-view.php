@@ -27,14 +27,19 @@ foreach ($team_members as $team_member) {
     $team_member_map[intval($team_member->id)] = $team_member;
 }
 
-// Filtros GET: Si no se especifica dev_id, filtrar por el usuario logueado solo si pertenece a la célula DEV; si no, mostrar todos (0)
+// Filtros GET: Si no se especifica dev_id, filtrar por el integrante/usuario activo si pertenece al equipo; si no, mostrar todos (0)
 $team_ids = array_map(function($m) { return intval($m->id); }, $team_members);
+$active_team_member = $is_team_account ? UserData::getActiveTeamMember() : null;
 if (isset($_GET["dev_id"])) {
     $req_dev = ($_GET["dev_id"] === "all" || $_GET["dev_id"] === "0") ? 0 : intval($_GET["dev_id"]);
     $filter_dev = ($req_dev > 0 && in_array($req_dev, $team_ids)) ? $req_dev : 0;
+} else if ($is_team_account) {
+    $active_mid = $active_team_member ? intval($active_team_member->id) : 0;
+    $filter_dev = ($active_mid > 0 && in_array($active_mid, $team_ids)) ? $active_mid : 0;
 } else {
-    $filter_dev = !$is_team_account && in_array(intval($logged_user->id), $team_ids) ? intval($logged_user->id) : 0;
+    $filter_dev = in_array(intval($logged_user->id), $team_ids) ? intval($logged_user->id) : 0;
 }
+$chat_author_name = $active_team_member ? trim($active_team_member->name) : trim($logged_user->name . " " . $logged_user->lastname);
 $filter_status = isset($_GET["status_id"]) ? intval($_GET["status_id"]) : 0;
 $selected_ticket_id = isset($_GET["ticket_id"]) ? intval($_GET["ticket_id"]) : 0;
 
@@ -393,8 +398,11 @@ $dev_avatar_colors = [
       </div>
 
       <!-- Acciones Rápidas -->
-      <div class="d-flex align-items-center">
-        <button type="button" class="btn btn-outline-secondary btn-sm mr-2 py-1 px-3 font-weight-bold" onclick="window.location.reload();" title="Actualizar tablero" style="border: 1.5px solid #cbd5e1; color: #334155;">
+      <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+        <a href="<?php echo $is_team_account ? './?view=teamsettings' : './?view=settings'; ?>" class="btn btn-outline-primary btn-sm py-1 px-3 font-weight-bold" title="Administrar integrantes del equipo" style="border: 1.5px solid #c7d2fe;">
+          Equipo
+        </a>
+        <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-3 font-weight-bold" onclick="window.location.reload();" title="Actualizar tablero" style="border: 1.5px solid #cbd5e1; color: #334155;">
           Actualizar
         </button>
         <button type="button" class="btn btn-primary btn-sm font-weight-bold py-1 px-3" data-toggle="modal" data-target="#modalNewDevTicket" style="background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%); border: none; box-shadow: 0 4px 10px rgba(79, 70, 229, 0.35);">
@@ -639,24 +647,19 @@ $dev_avatar_colors = [
                 </div>
               </div>
 
-              <!-- Card 3: DEV Asignado y Reasignación Rápida -->
+              <!-- Card 3: Integrante Asignado y Reasignación Rápida -->
               <div class="col-md-4 mb-2" style="padding-left: 5px; padding-right: 5px;">
                 <div class="p-2 rounded h-100" style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-left: 4px solid #059669;">
                   <div class="d-flex align-items-center mb-1">
                     <?php if ($devObj && !empty($devObj->image) && file_exists($devObj->image)): ?>
                       <img src="<?php echo htmlspecialchars($devObj->image); ?>" alt="<?php echo htmlspecialchars($devObj->name); ?>" style="width: 20px; height: 20px; border-radius: 50%; object-fit: cover; margin-right: 6px; border: 1px solid #cbd5e1;">
                     <?php endif; ?>
-                    <span class="d-block font-weight-bold text-uppercase" style="font-size: 0.68rem; color: #059669; letter-spacing: 0.04em;">DEV Responsable</span>
+                    <span class="d-block font-weight-bold text-uppercase" style="font-size: 0.68rem; color: #059669; letter-spacing: 0.04em;">Integrante Responsable</span>
                   </div>
                   <form method="post" action="./?action=saveticket&opt=quickupdate" class="m-0">
                     <input type="hidden" name="id" value="<?php echo $t->id; ?>">
                     <input type="hidden" name="status_id" value="<?php echo $t->status_id; ?>">
                     <input type="hidden" name="priority_id" value="<?php echo $t->priority_id; ?>">
-                    <input type="hidden" name="fte_hours" value="<?php echo $t->fte_hours; ?>">
-                    <input type="hidden" name="lic_current_cost" value="<?php echo $t->lic_current_cost; ?>">
-                    <input type="hidden" name="lic_new_cost" value="<?php echo $t->lic_new_cost; ?>">
-                    <input type="hidden" name="err_incidents_month" value="<?php echo $t->err_incidents_month; ?>">
-                    <input type="hidden" name="err_reprocess_cost" value="<?php echo $t->err_reprocess_cost; ?>">
                     <input type="hidden" name="return_to" value="./?view=devcockpit&ticket_id=<?php echo $t->id; ?><?php echo ($filter_dev > 0) ? '&dev_id='.$filter_dev : ''; ?>">
 
                     <select name="<?php echo $is_team_account ? 'assigned_member_id' : 'asigned_id'; ?>" class="form-control form-control-sm font-weight-bold p-0 px-2" onchange="this.form.submit();" style="border: 1.5px solid #cbd5e1; font-size: 0.8rem; height: 26px; color: #0f172a; background-color: #ffffff;">
@@ -686,17 +689,6 @@ $dev_avatar_colors = [
               <?php echo htmlspecialchars($t->description); ?>
             </p>
           </div>
-
-          <?php if (!empty($t->roi_notes)): ?>
-            <div class="p-3 rounded mb-3" style="background-color: #fffbeb; border: 1.5px solid #fde68a; border-left: 5px solid #f59e0b;">
-              <h6 class="font-weight-bold text-uppercase mb-1" style="color: #b45309; font-size: 0.75rem; letter-spacing: 0.04em;">
-                Notas Técnicas y Observaciones de Célula:
-              </h6>
-              <p class="mb-0" style="color: #78350f; white-space: pre-line; line-height: 1.6; font-size: 0.88rem;">
-                <?php echo htmlspecialchars($t->roi_notes); ?>
-              </p>
-            </div>
-          <?php endif; ?>
 
           <!-- Selector Semántico de Fases con Máximo Contraste -->
           <div class="d-flex align-items-center justify-content-between p-2 mb-3 rounded flex-wrap" style="background-color: #f1f5f9; border: 1.5px solid #cbd5e1; gap: 10px;">
@@ -832,7 +824,7 @@ $dev_avatar_colors = [
                 <input type="hidden" name="code" value="<?php echo htmlspecialchars($t->code); ?>">
                 <input type="hidden" name="ticket_id" value="<?php echo $t->id; ?>">
                 <input type="hidden" name="author_type" value="equipo_tech">
-                <input type="hidden" name="author_name" value="<?php echo htmlspecialchars($logged_user->name . " " . $logged_user->lastname); ?>">
+                <input type="hidden" name="author_name" value="<?php echo htmlspecialchars($chat_author_name); ?>">
                 <input type="hidden" name="kind" value="mensaje">
                 <input type="hidden" name="return_to" value="./?view=devcockpit&ticket_id=<?php echo $t->id; ?><?php echo ($filter_dev > 0) ? '&dev_id='.$filter_dev : ''; ?>">
 
