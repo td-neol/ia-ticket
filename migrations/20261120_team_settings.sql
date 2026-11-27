@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS legteam_member (
+	id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	team_id INT NOT NULL,
+	name VARCHAR(100) NOT NULL,
+	role_title VARCHAR(150) NOT NULL DEFAULT '',
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	INDEX idx_legteam_member_team (team_id),
+	CONSTRAINT fk_legteam_member_team FOREIGN KEY (team_id) REFERENCES user (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
