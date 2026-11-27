@@ -14,6 +14,7 @@ flowchart TD
     Protocol <--> Hub["MCP Hub (IA Ticket)"]
     
     subgraph Servidores_MCP ["Servidores MCP Conectados"]
+        Hub <--> GitHub["GitHub MCP Server\n(Repos, Commits, PRs, Wiki)"]
         Hub <--> Superset["Apache Superset MCP\n(SQL, Métricas, Reportes)"]
         Hub <--> N8N["n8n Neolpharma MCP\n(Workflows & Webhooks)"]
         Hub <--> NesCode["NesCode Sandbox MCP\n(Ejecución Segura PHP/Python)"]
@@ -28,6 +29,7 @@ flowchart TD
 
 | Servidor MCP | Herramientas Principales | Aplicación en Psicofarma |
 | :--- | :--- | :--- |
+| **GitHub MCP Server** | `create_or_update_file`, `push_files`, `create_issue`, `create_pull_request`, `list_commits` | Automatización de código, gobernanza de repositorios y documentación de Wiki. |
 | **Apache Superset MCP** | `execute_sql`, `generate_pdf_report`, `generate_excel_report`, `generate_powerpoint_presentation` | Generación autónoma de tableros de BI y reportes ejecutivos de ahorro. |
 | **n8n Neolpharma MCP** | `search_workflows`, `execute_workflow`, `get_workflow_execution` | Orquestación de pipelines automatizados de cotejo documental y alertas. |
 | **NesCode Sandbox MCP** | `nescode_execute`, `nescode_eval`, `nescode_health` | Entorno de pruebas y ejecución segura de código sin riesgo al servidor base. |
